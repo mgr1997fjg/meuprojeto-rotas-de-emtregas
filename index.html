@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+ <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RouteFlow - Gestão Inteligente de Entregas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { 600: '#2563EB', 700: '#1D4ED8' },
+                        accent: { DEFAULT: '#10B981', dark: '#059669' }
+                    },
+                    fontFamily: { display: ['Space Grotesk', 'sans-serif'], sans: ['DM Sans', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #F8FAFC;
+            --bg-card: #FFFFFF;
+            --fg: #0F172A;
+            --fg-muted: #64748B;
+            --border: #E2E8F0;
+            --primary: #2563EB;
+            --accent: #10B981;
+        }
+        .dark {
+            --bg: #0F172A;
+            --bg-card: #1E293B;
+            --fg: #F8FAFC;
+            --fg-muted: #94A3B8;
+            --border: #334155;
+        }
+        body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--fg); }
+        .font-display { font-family: 'Space Grotesk', sans-serif; }
+        .bg-pattern {
+            background-image: radial-gradient(circle at 20% 50%, rgba(37, 99, 235, 0.08) 0%, transparent 50%), radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 50%);
+        }
+        .dark .bg-pattern { background-image: radial-gradient(circle at 20% 50%, rgba(37, 99, 235, 0.15) 0%, transparent 50%), radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.15) 0%, transparent 50%); }
+        
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .animate-slide-up { animation: slideUp 0.5s ease-out forwards; opacity: 0; }
+        .spinner { animation: spin 1s linear infinite; }
+        
+        .card-hover { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.15); }
+        .dark .card-hover:hover { box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.4); }
+        
+        .status-pending { background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%); color: #92400E; }
+        .status-in-route { background: linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%); color: #1E40AF; }
+        .status-delivered { background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%); color: #065F46; }
+        .status-delayed { background: linear-gradient(135deg, #FEE2E2 0%, #FECACA 100%); color: #991B1B; }
+        .status-active-driver { background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%); color: #065F46; }
+        .status-inactive-driver { background: linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%); color: #475569; }
+        .dark .status-pending { background: linear-gradient(135deg, #78350F 0%, #92400E 100%); color: #FEF3C7; }
+        .dark .status-in-route { background: linear-gradient(135deg, #1E3A8A 0%, #1E40AF 100%); color: #DBEAFE; }
+        .dark .status-delivered { background: linear-gradient(135deg, #064E3B 0%, #065F46 100%); color: #D1FAE5; }
+        .dark .status-delayed { background: linear-gradient(135deg, #7F1D1D 0%, #991B1B 100%); color: #FEE2E2; }
+        .dark .status-active-driver { background: linear-gradient(135deg, #064E3B 0%, #065F46 100%); color: #D1FAE5; }
+        .dark .status-inactive-driver { background: linear-gradient(135deg, #334155 0%, #475569 100%); color: #F1F5F9; }
+
+        .login-bg { background: linear-gradient(135deg, rgba(37, 99, 235, 0.95) 0%, rgba(16, 185, 129, 0.9) 100%); }
+        
+        #map { border-radius: 16px; z-index: 1; }
+        .leaflet-container { background: #1E293B; }
+        .driver-marker { width: 40px; height: 40px; background: linear-gradient(135deg, #10B981 0%, #059669 100%); border-radius: 50%; border: 3px solid white; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4); }
+        
+        .mobile-menu { transform: translateX(-100%); transition: transform 0.3s ease; }
+        .mobile-menu.open { transform: translateX(0); }
+        
+        /* Modal Styles */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(4px); z-index: 9998; opacity: 0; visibility: hidden; transition: all 0.3s; }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-content { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.95); z-index: 9999; width: 90%; max-width: 500px; max-height: 90vh; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: 24px; padding: 32px; opacity: 0; visibility: hidden; transition: all 0.3s; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+        .modal-content.active { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
+
+        /* Generic Input Styles */
+        input[type="text"], input[type="number"], input[type="email"], input[type="password"], select, textarea {
+            background: var(--bg); border: 1px solid var(--border); color: var(--fg);
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+    </style>
+</head>
+<body class="min-h-screen bg-pattern">
+    <!-- Login Screen -->
+    <div id="loginScreen" class="min-h-screen flex">
+        <div class="hidden lg:flex lg:w-1/2 login-bg items-center justify-center p-12">
+            <div class="max-w-lg text-white">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-12 h-12 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center"><svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+                    <span class="font-display text-3xl font-bold">RouteFlow</span>
+                </div>
+                <h1 class="font-display text-4xl font-bold mb-6 leading-tight">Gestao Inteligente de Entregas</h1>
+                <p class="text-white/80 text-lg mb-8">Otimize suas rotas, reduza custos e acompanhe suas entregas em tempo real.</p>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-4"><div class="text-3xl font-bold font-display">98%</div><div class="text-white/70 text-sm">Entregas no prazo</div></div>
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-4"><div class="text-3xl font-bold font-display">-35%</div><div class="text-white/70 text-sm">Reducao de custos</div></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="w-full lg:w-1/2 flex items-center justify-center p-8" style="background: var(--bg);">
+            <div class="w-full max-w-md">
+                <div class="lg:hidden flex items-center gap-3 mb-8 justify-center">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+                    <span class="font-display text-2xl font-bold" style="color: var(--fg);">RouteFlow</span>
+                </div>
+                <div class="text-center mb-6 p-4 rounded-xl border" style="border-color: var(--border);">
+                    <p class="text-sm" style="color: var(--fg-muted);">Acesso de demonstracao</p>
+                    <p class="font-mono text-sm mt-1" style="color: var(--fg);">admin@routeflow.com / admin123</p>
+                </div>
+                <h2 class="font-display text-3xl font-bold mb-2" style="color: var(--fg);">Bem-vindo de volta</h2>
+                <p class="mb-8" style="color: var(--fg-muted);">Entre na sua conta para continuar</p>
+                <form id="loginForm" class="space-y-5">
+                    <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Email</label><input type="email" id="loginEmail" value="admin@routeflow.com" class="w-full px-4 py-3 rounded-xl" required></div>
+                    <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Senha</label><input type="password" id="loginPassword" value="admin123" class="w-full px-4 py-3 rounded-xl" required></div>
+                    <button type="submit" id="loginBtn" class="w-full py-3 px-4 rounded-xl font-semibold text-white flex items-center justify-center gap-2" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><span id="loginBtnText">Entrar</span><svg id="loginSpinner" class="w-5 h-5 spinner hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main Application -->
+    <div id="mainApp" class="hidden min-h-screen">
+        <!-- Mobile Header -->
+        <header class="lg:hidden fixed top-0 left-0 right-0 z-40 px-4 py-3 backdrop-blur-xl border-b" style="background: rgba(248, 250, 252, 0.95); border-color: var(--border);">
+            <div class="flex items-center justify-between">
+                <button id="mobileMenuBtn" class="p-2 rounded-lg" style="background: var(--bg-card);"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+                    <span class="font-display font-bold" style="color: var(--fg);">RouteFlow</span>
+                </div>
+                <button id="mobileThemeBtn" class="p-2 rounded-lg" style="background: var(--bg-card);"><svg id="mobileThemeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg></button>
+            </div>
+        </header>
+        
+        <!-- Mobile Menu Overlay & Sidebar -->
+        <div id="mobileMenuOverlay" class="lg:hidden fixed inset-0 bg-black/50 z-50 hidden"></div>
+        <aside id="mobileSidebar" class="lg:hidden fixed left-0 top-0 bottom-0 w-72 z-50 mobile-menu" style="background: var(--bg-card);">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-8">
+                    <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div><span class="font-display text-xl font-bold" style="color: var(--fg);">RouteFlow</span></div>
+                    <button id="closeMobileMenuBtn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <nav id="mobileNav" class="space-y-1"></nav>
+                <div class="mt-8 pt-4 border-t" style="border-color: var(--border);"><button id="logoutMobileBtn" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl transition-colors hover:bg-gray-100 dark:hover:bg-gray-800" style="color: var(--fg-muted);"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg><span>Sair</span></button></div>
+            </div>
+        </aside>
+        
+        <!-- Desktop Sidebar -->
+        <aside id="desktopSidebar" class="hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-64 border-r" style="background: var(--bg-card); border-color: var(--border);">
+            <div class="p-6">
+                <div class="flex items-center gap-3 mb-8"><div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div><span class="font-display text-xl font-bold" style="color: var(--fg);">RouteFlow</span></div>
+                <nav id="desktopNav" class="space-y-1"></nav>
+            </div>
+            <div class="mt-auto p-4 border-t" style="border-color: var(--border);">
+                <div class="flex items-center gap-3 p-2 rounded-xl">
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold" style="background: linear-gradient(135deg, #3B82F6 0%, #10B981 100%);">AD</div>
+                    <div class="flex-1"><div class="font-medium text-sm" style="color: var(--fg);">Admin User</div><div class="text-xs" style="color: var(--fg-muted);">admin@routeflow.com</div></div>
+                    <button id="logoutBtn" class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Sair"><svg class="w-4 h-4" style="color: var(--fg-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg></button>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Main Content -->
+        <main class="lg:ml-64 pt-16 lg:pt-0 min-h-screen">
+            <header class="hidden lg:flex items-center justify-between px-8 py-4 border-b" style="background: var(--bg-card); border-color: var(--border);">
+                <div><h1 id="pageTitle" class="font-display text-2xl font-bold" style="color: var(--fg);">Dashboard</h1><p class="text-sm" style="color: var(--fg-muted);">Bem-vindo de volta, Admin</p></div>
+                <div class="flex items-center gap-4">
+                    <button id="themeBtn" class="p-2 rounded-xl border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border);"><svg id="themeIcon" class="w-5 h-5" style="color: var(--fg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg></button>
+                    <button id="notifBtn" class="relative p-2 rounded-xl border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border);"><svg class="w-5 h-5" style="color: var(--fg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span class="absolute -top-1 -right-1 w-5 h-5 rounded-full text-xs flex items-center justify-center text-white font-bold" style="background: #EF4444;">3</span></button>
+                    <div class="text-sm" style="color: var(--fg-muted);" id="currentDate"></div>
+                </div>
+            </header>
+            <div id="pageContent" class="p-4 lg:p-8"></div>
+        </main>
+    </div>
+
+    <!-- Modals Container -->
+    
+    <!-- New Order Modal -->
+    <div id="orderModalOverlay" class="modal-overlay" onclick="closeModal('order')"></div>
+    <div id="orderModal" class="modal-content">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="font-display font-bold text-xl" style="color: var(--fg);">Novo Pedido</h3>
+            <button onclick="closeModal('order')" class="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"><svg class="w-6 h-6" style="color: var(--fg-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+        <form id="newOrderForm" class="space-y-5">
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Nome do Cliente</label><input type="text" id="newCustomer" required class="w-full px-4 py-3 rounded-xl" placeholder="Ex: Restaurante Sabor"></div>
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Endereco de Entrega</label><input type="text" id="newAddress" required class="w-full px-4 py-3 rounded-xl" placeholder="Rua, Numero - Bairro"></div>
+            <div class="grid grid-cols-2 gap-4">
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Valor (R$)</label><input type="number" step="0.01" id="newValue" required class="w-full px-4 py-3 rounded-xl" placeholder="0.00"></div>
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Prioridade</label><select id="newPriority" class="w-full px-4 py-3 rounded-xl h-[50px]"><option value="normal">Normal</option><option value="high">Alta</option></select></div>
+            </div>
+            <div class="pt-4 flex gap-3">
+                <button type="button" onclick="closeModal('order')" class="flex-1 py-3 px-4 rounded-xl font-medium border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border); color: var(--fg);">Cancelar</button>
+                <button type="submit" class="flex-1 py-3 px-4 rounded-xl font-semibold text-white transition-all hover:opacity-90" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);">Salvar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- New Driver Modal -->
+    <div id="driverModalOverlay" class="modal-overlay" onclick="closeModal('driver')"></div>
+    <div id="driverModal" class="modal-content">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="font-display font-bold text-xl" style="color: var(--fg);">Novo Motorista</h3>
+            <button onclick="closeModal('driver')" class="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"><svg class="w-6 h-6" style="color: var(--fg-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+        <form id="newDriverForm" class="space-y-5">
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Nome Completo</label><input type="text" id="driverName" required class="w-full px-4 py-3 rounded-xl" placeholder="Ex: Joao Silva"></div>
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Telefone</label><input type="text" id="driverPhone" required class="w-full px-4 py-3 rounded-xl" placeholder="(11) 99999-9999"></div>
+            <div class="grid grid-cols-2 gap-4">
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Tipo de Veiculo</label><select id="driverVehicleType" class="w-full px-4 py-3 rounded-xl h-[50px]"><option value="Moto">Moto</option><option value="Carro">Carro</option><option value="Van">Van</option></select></div>
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Modelo</label><input type="text" id="driverVehicleModel" required class="w-full px-4 py-3 rounded-xl" placeholder="Ex: Honda CG 160"></div>
+            </div>
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Placa</label><input type="text" id="driverPlate" required class="w-full px-4 py-3 rounded-xl" placeholder="ABC-1234"></div>
+            <div class="pt-4 flex gap-3">
+                <button type="button" onclick="closeModal('driver')" class="flex-1 py-3 px-4 rounded-xl font-medium border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border); color: var(--fg);">Cancelar</button>
+                <button type="submit" class="flex-1 py-3 px-4 rounded-xl font-semibold text-white transition-all hover:opacity-90" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);">Cadastrar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- New Vehicle Modal -->
+    <div id="vehicleModalOverlay" class="modal-overlay" onclick="closeModal('vehicle')"></div>
+    <div id="vehicleModal" class="modal-content">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="font-display font-bold text-xl" style="color: var(--fg);">Novo Veiculo</h3>
+            <button onclick="closeModal('vehicle')" class="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"><svg class="w-6 h-6" style="color: var(--fg-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+        <form id="newVehicleForm" class="space-y-5">
+            <div class="grid grid-cols-2 gap-4">
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Tipo</label><select id="vehicleType" class="w-full px-4 py-3 rounded-xl h-[50px]"><option value="Moto">Moto</option><option value="Carro">Carro</option><option value="Van">Van</option></select></div>
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Ano</label><input type="number" id="vehicleYear" required class="w-full px-4 py-3 rounded-xl" placeholder="2023"></div>
+            </div>
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Modelo</label><input type="text" id="vehicleModel" required class="w-full px-4 py-3 rounded-xl" placeholder="Ex: Fiat Mobi"></div>
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Placa</label><input type="text" id="vehiclePlate" required class="w-full px-4 py-3 rounded-xl" placeholder="ABC-1234"></div>
+            <div class="pt-4 flex gap-3">
+                <button type="button" onclick="closeModal('vehicle')" class="flex-1 py-3 px-4 rounded-xl font-medium border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border); color: var(--fg);">Cancelar</button>
+                <button type="submit" class="flex-1 py-3 px-4 rounded-xl font-semibold text-white transition-all hover:opacity-90" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);">Cadastrar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- New Route Modal -->
+    <div id="routeModalOverlay" class="modal-overlay" onclick="closeModal('route')"></div>
+    <div id="routeModal" class="modal-content">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="font-display font-bold text-xl" style="color: var(--fg);">Nova Rota</h3>
+            <button onclick="closeModal('route')" class="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"><svg class="w-6 h-6" style="color: var(--fg-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+        <form id="newRouteForm" class="space-y-5">
+            <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Nome da Rota</label><input type="text" id="routeName" required class="w-full px-4 py-3 rounded-xl" placeholder="Ex: Rota Zona Sul"></div>
+            <div class="grid grid-cols-2 gap-4">
+                <div><label class="block text-sm font-medium mb-2" style="color: var(--fg);">Numero de Paradas</label><input type="number" id="routeStops" required class="w-full px-4 py-3 rounded-xl" placeholder="8"></div>
+            </div>
+            <p class="text-xs p-3 rounded-xl" style="background: var(--bg); color: var(--fg-muted);">
+                A distancia e tempo estimado serao calculados automaticamente pelo sistema.
+            </p>
+            <div class="pt-4 flex gap-3">
+                <button type="button" onclick="closeModal('route')" class="flex-1 py-3 px-4 rounded-xl font-medium border transition-colors hover:bg-gray-50 dark:hover:bg-gray-800" style="border-color: var(--border); color: var(--fg);">Cancelar</button>
+                <button type="submit" class="flex-1 py-3 px-4 rounded-xl font-semibold text-white transition-all hover:opacity-90" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);">Criar Rota</button>
+            </div>
+        </form>
+    </div>
+    
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
+
+    <script>
+        // Data Store
+        const store = {
+            currentPage: 'dashboard', darkMode: false, mobileMenuOpen: false, isAuthenticated: false, currentOrderFilter: 'all', currentVehicleFilter: 'all',
+            stats: { totalDeliveries: 1284, activeDrivers: 24, pendingOrders: 47, completedToday: 156, avgDeliveryTime: 28, totalKm: 15420, totalCost: 28940, successRate: 98.2 },
+            drivers: [
+                { id: 1, name: 'Carlos Silva', status: 'active', vehicle: 'Moto Honda CG 160', plate: 'ABC-1234', phone: '(11) 99999-1234', deliveries: 34, rating: 4.8, location: [-23.5505, -46.6333] },
+                { id: 2, name: 'Maria Santos', status: 'active', vehicle: 'Moto Yamaha Factor', plate: 'DEF-5678', phone: '(11) 99999-5678', deliveries: 28, rating: 4.9, location: [-23.5520, -46.6350] },
+                { id: 3, name: 'Joao Oliveira', status: 'inactive', vehicle: 'Van Fiat Ducato', plate: 'GHI-9012', phone: '(11) 99999-9012', deliveries: 45, rating: 4.7, location: [-23.5480, -46.6310] }
+            ],
+            vehicles: [
+                { id: 1, type: 'Moto', model: 'Honda CG 160', plate: 'ABC-1234', status: 'available', driver: 'Carlos Silva', km: 12450, year: 2022 },
+                { id: 2, type: 'Moto', model: 'Yamaha Factor', plate: 'DEF-5678', status: 'in_use', driver: 'Maria Santos', km: 8920, year: 2023 },
+                { id: 3, type: 'Van', model: 'Fiat Ducato', plate: 'GHI-9012', status: 'maintenance', driver: null, km: 45600, year: 2021 }
+            ],
+            orders: [
+                { id: '#PED-001', customer: 'Restaurante Sabor Verde', address: 'Rua das Flores, 123', status: 'in_route', driver: 'Carlos Silva', priority: 'high', value: 85.90 },
+                { id: '#PED-002', customer: 'Farmacia Sao Paulo', address: 'Av. Paulista, 1000', status: 'pending', driver: null, priority: 'normal', value: 120.50 },
+                { id: '#PED-003', customer: 'Mercado Bom Preco', address: 'Rua Augusta, 500', status: 'delivered', driver: 'Maria Santos', priority: 'normal', value: 245.00 }
+            ],
+            notifications: [
+                { id: 1, type: 'success', title: 'Entrega concluida', message: 'Pedido #PED-003 entregue', time: '2 min', read: false }
+            ],
+            routes: [
+                { id: 1, name: 'Rota Centro', stops: 8, distance: 12.5, time: 45, status: 'active', progress: 65 },
+                { id: 2, name: 'Rota Paulista', stops: 6, distance: 8.2, time: 32, status: 'active', progress: 40 }
+            ]
+        };
+
+        const navItems = [
+            { id: 'dashboard', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/>', label: 'Dashboard' },
+            { id: 'orders', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>', label: 'Pedidos' },
+            { id: 'drivers', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>', label: 'Motoristas' },
+            { id: 'vehicles', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>', label: 'Veiculos' },
+            { id: 'routes', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>', label: 'Rotas' },
+            { id: 'map', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>', label: 'Mapa' },
+            { id: 'reports', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>', label: 'Relatorios' },
+            { id: 'settings', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37z"/>', label: 'Configuracoes' }
+        ];
+
+        let map = null;
+        let charts = {};
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', () => {
+            if (localStorage.getItem('darkMode') === 'true') { document.documentElement.classList.add('dark'); store.darkMode = true; }
+            document.getElementById('loginForm').addEventListener('submit', handleLogin);
+            document.getElementById('newOrderForm').addEventListener('submit', handleNewOrder);
+            document.getElementById('newDriverForm').addEventListener('submit', handleNewDriver);
+            document.getElementById('newVehicleForm').addEventListener('submit', handleNewVehicle);
+            document.getElementById('newRouteForm').addEventListener('submit', handleNewRoute);
+            updateThemeIcons();
+            updateDate();
+        });
+
+        // Login Logic
+        function handleLogin(e) {
+            e.preventDefault();
+            const btn = document.getElementById('loginBtn');
+            const btnText = document.getElementById('loginBtnText');
+            const spinner = document.getElementById('loginSpinner');
+            btn.disabled = true; btnText.textContent = 'Entrando...'; spinner.classList.remove('hidden');
+            setTimeout(() => {
+                if (document.getElementById('loginEmail').value === 'admin@routeflow.com' && document.getElementById('loginPassword').value === 'admin123') {
+                    store.isAuthenticated = true;
+                    showMainApp();
+                    showToast('Login realizado com sucesso!', 'success');
+                } else {
+                    showToast('Credenciais invalidas', 'error');
+                    btn.disabled = false; btnText.textContent = 'Entrar'; spinner.classList.add('hidden');
+                }
+            }, 1000);
+        }
+
+        function showMainApp() {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+            setupEventListeners();
+            initNavigation();
+            renderPage('dashboard');
+        }
+
+        function logout() {
+            store.isAuthenticated = false;
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('loginBtn').disabled = false;
+            document.getElementById('loginBtnText').textContent = 'Entrar';
+            document.getElementById('loginSpinner').classList.add('hidden');
+        }
+
+        // Generic Modal Logic
+        function openModal(type) {
+            document.getElementById(`${type}ModalOverlay`).classList.add('active');
+            document.getElementById(`${type}Modal`).classList.add('active');
+        }
+
+        function closeModal(type) {
+            document.getElementById(`${type}ModalOverlay`).classList.remove('active');
+            document.getElementById(`${type}Modal`).classList.remove('active');
+            document.getElementById(`new${type.charAt(0).toUpperCase() + type.slice(1)}Form`)?.reset();
+        }
+        
+        // Specific Modal Triggers
+        const openNewOrderModal = () => openModal('order');
+        const openNewDriverModal = () => openModal('driver');
+        const openNewVehicleModal = () => openModal('vehicle');
+        const openNewRouteModal = () => openModal('route');
+
+        // Form Handlers
+        function handleNewOrder(e) {
+            e.preventDefault();
+            const newId = `#PED-${String(store.orders.length + 1).padStart(3, '0')}`;
+            store.orders.unshift({
+                id: newId,
+                customer: document.getElementById('newCustomer').value,
+                address: document.getElementById('newAddress').value,
+                value: parseFloat(document.getElementById('newValue').value),
+                priority: document.getElementById('newPriority').value,
+                status: 'pending', driver: null
+            });
+            closeModal('order');
+            showToast(`Pedido ${newId} criado!`, 'success');
+            if (store.currentPage === 'orders') setOrderFilter('pending'); else navigateTo('orders');
+        }
+
+        function handleNewDriver(e) {
+            e.preventDefault();
+            const newId = store.drivers.length + 1;
+            store.drivers.push({
+                id: newId,
+                name: document.getElementById('driverName').value,
+                phone: document.getElementById('driverPhone').value,
+                vehicle: `${document.getElementById('driverVehicleType').value} ${document.getElementById('driverVehicleModel').value}`,
+                plate: document.getElementById('driverPlate').value,
+                status: 'active',
+                deliveries: 0,
+                rating: 5.0,
+                location: [-23.5505 + (Math.random() - 0.5) * 0.05, -46.6333 + (Math.random() - 0.5) * 0.05]
+            });
+            closeModal('driver');
+            showToast('Motorista cadastrado!', 'success');
+            if (store.currentPage === 'drivers') renderDrivers(document.getElementById('pageContent')); else navigateTo('drivers');
+        }
+
+        function handleNewVehicle(e) {
+            e.preventDefault();
+            const newId = store.vehicles.length + 1;
+            store.vehicles.push({
+                id: newId,
+                type: document.getElementById('vehicleType').value,
+                year: parseInt(document.getElementById('vehicleYear').value),
+                model: document.getElementById('vehicleModel').value,
+                plate: document.getElementById('vehiclePlate').value,
+                status: 'available',
+                driver: null,
+                km: 0
+            });
+            closeModal('vehicle');
+            showToast('Veiculo cadastrado!', 'success');
+            if (store.currentPage === 'vehicles') setVehicleFilter('all'); else navigateTo('vehicles');
+        }
+
+        function handleNewRoute(e) {
+            e.preventDefault();
+            const newId = store.routes.length + 1;
+            const stops = parseInt(document.getElementById('routeStops').value);
+            store.routes.push({
+                id: newId,
+                name: document.getElementById('routeName').value,
+                stops: stops,
+                distance: (stops * 1.5).toFixed(1), // Simulated logic
+                time: stops * 6, // Simulated logic
+                status: 'active',
+                progress: 0
+            });
+            closeModal('route');
+            showToast('Rota criada!', 'success');
+            if (store.currentPage === 'routes') renderRoutes(document.getElementById('pageContent')); else navigateTo('routes');
+        }
+
+        // Event Listeners
+        function setupEventListeners() {
+            document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+            document.getElementById('mobileThemeBtn').addEventListener('click', toggleTheme);
+            document.getElementById('mobileMenuBtn').addEventListener('click', toggleMobileMenu);
+            document.getElementById('closeMobileMenuBtn').addEventListener('click', toggleMobileMenu);
+            document.getElementById('mobileMenuOverlay').addEventListener('click', toggleMobileMenu);
+            document.getElementById('notifBtn').addEventListener('click', toggleNotifications);
+            document.getElementById('logoutBtn').addEventListener('click', logout);
+            document.getElementById('logoutMobileBtn').addEventListener('click', logout);
+        }
+
+        // Navigation
+        function initNavigation() {
+            ['desktopNav', 'mobileNav'].forEach(navId => {
+                const nav = document.getElementById(navId);
+                if (!nav) return;
+                nav.innerHTML = navItems.map(item => `
+                    <button data-page="${item.id}" class="nav-item flex items-center gap-3 w-full px-4 py-3 rounded-xl transition-all ${store.currentPage === item.id ? 'active' : ''}" style="${store.currentPage === item.id ? 'background: linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(16, 185, 129, 0.1) 100%); color: #2563EB;' : 'color: var(--fg-muted);'}">
+                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">${item.icon}</svg>
+                        <span class="font-medium">${item.label}</span>
+                    </button>
+                `).join('');
+                nav.querySelectorAll('.nav-item').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        navigateTo(btn.dataset.page);
+                        if (navId === 'mobileNav') toggleMobileMenu();
+                    });
+                });
+            });
+        }
+
+        function navigateTo(page) {
+            store.currentPage = page;
+            const item = navItems.find(i => i.id === page);
+            if (document.getElementById('pageTitle') && item) document.getElementById('pageTitle').textContent = item.label;
+            initNavigation();
+            renderPage(page);
+        }
+
+        function renderPage(page) {
+            const content = document.getElementById('pageContent');
+            const renderers = { dashboard: renderDashboard, orders: renderOrders, drivers: renderDrivers, vehicles: renderVehicles, routes: renderRoutes, map: renderMap, reports: renderReports, settings: renderSettings };
+            if (renderers[page]) renderers[page](content); else renderDashboard(content);
+        }
+
+        // Filtering Functions
+        function setOrderFilter(status) { store.currentOrderFilter = status; renderOrders(document.getElementById('pageContent')); }
+        function setVehicleFilter(type) { store.currentVehicleFilter = type; renderVehicles(document.getElementById('pageContent')); }
+
+        // Pages Renderers
+        function renderDashboard(container) {
+            container.innerHTML = `
+                <div class="space-y-6">
+                    <div class="rounded-2xl border p-6 animate-slide-up" style="background: linear-gradient(135deg, rgba(37, 99, 235, 0.05) 0%, rgba(16, 185, 129, 0.05) 100%); border-color: var(--border);">
+                        <div class="flex items-center gap-4 mb-4"><div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: var(--primary);"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div><div><h3 class="font-display font-bold" style="color: var(--fg);">Acoes Rapidas</h3><p class="text-sm" style="color: var(--fg-muted);">Comece por aqui</p></div></div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <button onclick="openNewOrderModal()" class="p-4 rounded-xl border text-center transition-all hover:scale-105" style="background: var(--bg-card); border-color: var(--border);"><svg class="w-6 h-6 mx-auto mb-2" style="color: var(--primary);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg><span class="text-sm font-medium" style="color: var(--fg);">Novo Pedido</span></button>
+                            <button onclick="openNewDriverModal()" class="p-4 rounded-xl border text-center transition-all hover:scale-105" style="background: var(--bg-card); border-color: var(--border);"><svg class="w-6 h-6 mx-auto mb-2" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg><span class="text-sm font-medium" style="color: var(--fg);">Add Motorista</span></button>
+                            <button onclick="openNewVehicleModal()" class="p-4 rounded-xl border text-center transition-all hover:scale-105" style="background: var(--bg-card); border-color: var(--border);"><svg class="w-6 h-6 mx-auto mb-2" style="color: #F59E0B;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg><span class="text-sm font-medium" style="color: var(--fg);">Add Veiculo</span></button>
+                            <button onclick="openNewRouteModal()" class="p-4 rounded-xl border text-center transition-all hover:scale-105" style="background: var(--bg-card); border-color: var(--border);"><svg class="w-6 h-6 mx-auto mb-2" style="color: #8B5CF6;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg><span class="text-sm font-medium" style="color: var(--fg);">Nova Rota</span></button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        ${renderStatCard('Entregas Hoje', store.stats.completedToday, '+12%', 'success')}
+                        ${renderStatCard('Motoristas Ativos', store.stats.activeDrivers, '24', 'info')}
+                        ${renderStatCard('Pendentes', store.stats.pendingOrders, '-5%', 'warning')}
+                        ${renderStatCard('Sucesso', store.stats.successRate + '%', '+2%', 'success')}
+                    </div>
+                </div>
+            `;
+        }
+        
+        function renderStatCard(title, value, change, type) {
+            const colors = { success: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981' }, info: { bg: 'rgba(37, 99, 235, 0.15)', text: '#2563EB' }, warning: { bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B' } };
+            return `<div class="rounded-2xl border p-6 card-hover animate-slide-up" style="background: var(--bg-card); border-color: var(--border);"><div class="flex justify-between items-start mb-4"><span class="text-sm font-medium px-2 py-1 rounded-lg" style="background: ${colors[type].bg}; color: ${colors[type].text};">${change}</span></div><div class="text-3xl font-bold font-display" style="color: var(--fg);">${value}</div><div class="text-sm mt-1" style="color: var(--fg-muted);">${title}</div></div>`;
+        }
+
+        function renderOrders(container) {
+            const filters = [ { id: 'all', label: 'Todos' }, { id: 'pending', label: 'Pendentes' }, { id: 'in_route', label: 'Em Rota' }, { id: 'delivered', label: 'Entregues' } ];
+            const filteredOrders = store.currentOrderFilter === 'all' ? store.orders : store.orders.filter(o => o.status === store.currentOrderFilter);
+            container.innerHTML = `
+                <div class="space-y-6">
+                    <div class="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+                        <div class="flex flex-wrap gap-2">${filters.map(f => `<button onclick="setOrderFilter('${f.id}')" class="filter-btn px-4 py-2 rounded-xl text-sm font-medium transition-all ${store.currentOrderFilter === f.id ? 'active text-white' : 'border'}" style="${store.currentOrderFilter === f.id ? 'background: var(--primary);' : 'border-color: var(--border); color: var(--fg);'}">${f.label}</button>`).join('')}</div>
+                        <button onclick="openNewOrderModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Novo Pedido</button>
+                    </div>
+                    <div class="rounded-2xl border overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+                        <div class="overflow-x-auto"><table class="w-full"><thead><tr style="background: var(--bg);"><th class="px-6 py-4 text-left text-xs font-semibold uppercase" style="color: var(--fg-muted);">Pedido</th><th class="px-6 py-4 text-left text-xs font-semibold uppercase" style="color: var(--fg-muted);">Cliente</th><th class="px-6 py-4 text-left text-xs font-semibold uppercase hidden md:table-cell" style="color: var(--fg-muted);">Status</th><th class="px-6 py-4 text-left text-xs font-semibold uppercase hidden sm:table-cell" style="color: var(--fg-muted);">Valor</th></tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--border);">${filteredOrders.map(o => `<tr class="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors"><td class="px-6 py-4 font-medium" style="color: var(--fg);">${o.id}</td><td class="px-6 py-4" style="color: var(--fg);">${o.customer}</td><td class="px-6 py-4 hidden md:table-cell"><span class="inline-flex px-3 py-1 rounded-full text-xs font-medium ${getStatusClass(o.status)}">${getStatusLabel(o.status)}</span></td><td class="px-6 py-4 hidden sm:table-cell font-medium" style="color: var(--fg);">R$ ${o.value.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDrivers(container) {
+            container.innerHTML = `<div class="space-y-6"><div class="flex justify-between items-center"><h2 class="font-display text-xl font-semibold" style="color: var(--fg);">Motoristas</h2><button onclick="openNewDriverModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Novo Motorista</button></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${store.drivers.map(d => `<div class="rounded-2xl border p-6 card-hover" style="background: var(--bg-card); border-color: var(--border);"><div class="flex items-center gap-3 mb-4"><div class="w-14 h-14 rounded-full flex items-center justify-center text-white text-lg font-semibold" style="background: linear-gradient(135deg, #3B82F6 0%, #10B981 100%);">${d.name.split(' ').map(n => n[0]).join('').slice(0, 2)}</div><div><h3 class="font-semibold" style="color: var(--fg);">${d.name}</h3><p class="text-sm" style="color: var(--fg-muted);">${d.vehicle}</p></div></div><div class="pt-4 border-t flex justify-between items-center" style="border-color: var(--border);"><span class="px-3 py-1 rounded-full text-xs font-medium ${d.status === 'active' ? 'status-active-driver' : 'status-inactive-driver'}">${d.status === 'active' ? 'Ativo' : 'Inativo'}</span><div class="text-sm font-bold" style="color: var(--fg);">${d.deliveries} entregas</div></div></div>`).join('')}</div></div>`;
+        }
+        
+        function renderVehicles(container) {
+            const filters = [ { id: 'all', label: 'Todos' }, { id: 'Moto', label: 'Motos' }, { id: 'Carro', label: 'Carros' }, { id: 'Van', label: 'Vans' } ];
+            const filteredVehicles = store.currentVehicleFilter === 'all' ? store.vehicles : store.vehicles.filter(v => v.type === store.currentVehicleFilter);
+            container.innerHTML = `<div class="space-y-6"><div class="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center"><div class="flex flex-wrap gap-2">${filters.map(f => `<button onclick="setVehicleFilter('${f.id}')" class="filter-btn px-4 py-2 rounded-xl text-sm font-medium transition-all ${store.currentVehicleFilter === f.id ? 'active text-white' : 'border'}" style="${store.currentVehicleFilter === f.id ? 'background: var(--primary);' : 'border-color: var(--border); color: var(--fg);'}">${f.label}</button>`).join('')}</div><button onclick="openNewVehicleModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Novo Veiculo</button></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${filteredVehicles.map(v => `<div class="rounded-2xl border p-6 card-hover" style="background: var(--bg-card); border-color: var(--border);"><div class="flex justify-between items-start mb-2"><h3 class="font-semibold text-lg" style="color: var(--fg);">${v.model}</h3><span class="px-3 py-1 rounded-full text-xs font-medium ${getVehicleStatusClass(v.status)}">${getVehicleStatusLabel(v.status)}</span></div><p class="text-sm mb-4" style="color: var(--fg-muted);">${v.type} - ${v.year}</p><div class="font-mono font-medium" style="color: var(--fg);">${v.plate}</div></div>`).join('')}</div></div>`;
+        }
+        
+        function renderRoutes(container) {
+            container.innerHTML = `<div class="space-y-6"><div class="flex justify-between items-center"><h2 class="font-display text-xl font-semibold" style="color: var(--fg);">Rotas</h2><button onclick="openNewRouteModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, #2563EB 0%, #10B981 100%);"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Nova Rota</button></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${store.routes.map(r => `<div class="rounded-2xl border p-6 card-hover" style="background: var(--bg-card); border-color: var(--border);"><h3 class="font-semibold text-lg mb-4" style="color: var(--fg);">${r.name}</h3><div class="grid grid-cols-3 gap-4 mb-4"><div class="text-center p-3 rounded-xl" style="background: var(--bg);"><div class="text-xl font-bold" style="color: var(--fg);">${r.stops}</div><div class="text-xs" style="color: var(--fg-muted);">Paradas</div></div><div class="text-center p-3 rounded-xl" style="background: var(--bg);"><div class="text-xl font-bold" style="color: var(--fg);">${r.distance}km</div><div class="text-xs" style="color: var(--fg-muted);">Distancia</div></div><div class="text-center p-3 rounded-xl" style="background: var(--bg);"><div class="text-xl font-bold" style="color: var(--fg);">${r.time}m</div><div class="text-xs" style="color: var(--fg-muted);">Tempo</div></div></div><span class="inline-flex px-3 py-1 rounded-full text-xs font-medium ${r.status === 'active' ? 'status-active-driver' : 'status-delivered'}">${r.status === 'active' ? 'Ativa' : 'Concluida'}</span></div>`).join('')}</div></div>`;
+        }
+        
+        function renderMap(container) { if (map) { map.remove(); map = null; } container.innerHTML = `<div class="space-y-6"><div class="rounded-2xl border overflow-hidden" style="border-color: var(--border);"><div id="map" class="h-[500px] lg:h-[600px]"></div></div></div>`; setTimeout(initMap, 100); }
+        function initMap() { const el = document.getElementById('map'); if (!el || map) return; map = L.map('map', { zoomControl: false }).setView([-23.5505, -46.6333], 14); L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '', maxZoom: 19 }).addTo(map); L.control.zoom({ position: 'topright' }).addTo(map); store.drivers.filter(d => d.status === 'active').forEach(d => { const icon = L.divIcon({ html: `<div class="driver-marker"><svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg></div>`, className: '', iconSize: [40, 40], iconAnchor: [20, 20] }); L.marker(d.location, { icon }).addTo(map).bindPopup(`<b>${d.name}</b><br>${d.vehicle}`); }); }
+        function renderReports(container) { container.innerHTML = `<div class="space-y-6"><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">${['Tempo Medio:28 min', 'Quilometragem:15k km', 'Custos:R$ 28k', 'Total:1284'].map(s => `<div class="rounded-2xl border p-6" style="background: var(--bg-card); border-color: var(--border);"><div class="text-sm mb-1" style="color: var(--fg-muted);">${s.split(':')[0]}</div><div class="text-3xl font-bold font-display" style="color: var(--fg);">${s.split(':')[1]}</div></div>`).join('')}</div></div>`; }
+        function renderSettings(container) { container.innerHTML = `<div class="max-w-4xl space-y-6"><div class="rounded-2xl border p-6" style="background: var(--bg-card); border-color: var(--border);"><h3 class="font-display font-semibold text-lg mb-6" style="color: var(--fg);">Preferencias</h3><div class="flex items-center justify-between"><div><div class="font-medium" style="color: var(--fg);">Modo Escuro</div><div class="text-sm" style="color: var(--fg-muted);">Ativar tema escuro</div></div><button onclick="toggleTheme()" class="relative w-14 h-8 rounded-full transition-colors" style="background: ${store.darkMode ? 'var(--primary)' : 'var(--border)'};"><span class="absolute top-1 left-1 w-6 h-6 rounded-full bg-white shadow transition-transform ${store.darkMode ? 'translate-x-6' : ''}"></span></button></div></div></div>`; }
+
+        // Helpers
+        function getStatusClass(s) { const c = { pending: 'status-pending', in_route: 'status-in-route', delivered: 'status-delivered', delayed: 'status-delayed' }; return c[s] || ''; }
+        function getStatusLabel(s) { const l = { pending: 'Pendente', in_route: 'Em Rota', delivered: 'Entregue', delayed: 'Atrasada' }; return l[s] || s; }
+        function getVehicleStatusClass(s) { const c = { available: 'status-delivered', in_use: 'status-in-route', maintenance: 'status-delayed' }; return c[s] || ''; }
+        function getVehicleStatusLabel(s) { const l = { available: 'Disponivel', in_use: 'Em uso', maintenance: 'Manutencao' }; return l[s] || s; }
+        function updateDate() { const d = document.getElementById('currentDate'); if (d) d.textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); }
+        
+        function toggleTheme() { store.darkMode = !store.darkMode; document.documentElement.classList.toggle('dark'); localStorage.setItem('darkMode', store.darkMode); updateThemeIcons(); }
+        function updateThemeIcons() { const sun = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>'; const moon = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>'; if (document.getElementById('themeIcon')) document.getElementById('themeIcon').innerHTML = store.darkMode ? sun : moon; if (document.getElementById('mobileThemeIcon')) document.getElementById('mobileThemeIcon').innerHTML = store.darkMode ? sun : moon; }
+        function toggleMobileMenu() { store.mobileMenuOpen = !store.mobileMenuOpen; document.getElementById('mobileMenuOverlay').classList.toggle('hidden'); document.getElementById('mobileSidebar').classList.toggle('open'); }
+        function toggleNotifications() { alert('Notificacoes'); }
+        function showToast(message, type = 'info') { const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = 'animate-slide-up p-4 rounded-xl shadow-lg flex items-center gap-3'; toast.style.cssText = `background: var(--bg-card); border: 1px solid var(--border);`; const color = type === 'success' ? '#10B981' : type === 'error' ? '#EF4444' : '#3B82F6'; toast.innerHTML = `<div class="w-8 h-8 rounded-full flex items-center justify-center" style="background: ${color}20;"><svg class="w-4 h-4" style="color: ${color};" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></div><span style="color: var(--fg);">${message}</span>`; container.appendChild(toast); setTimeout(() => toast.remove(), 3000); }
+    </script>
+</body>
+</html>
